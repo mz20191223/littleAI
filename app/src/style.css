@@ -1,0 +1,247 @@
+/*
+ * 后台视觉基线。参数沿用患者端那套（同一产品，两个界面该是同一个语言），
+ * 只把「密度」调高：工作台一屏要放得下表格，不能像对话页那样留大片空。
+ *
+ * 六旋钮在这里的取值：
+ *   明度  3 档灰（--ink / --sub / --mute）+ 2 档线（--line / --line-soft）
+ *   字号  13 基础 / 17 页标题 / 12.5 说明（后台不需要大字排版，靠间距和颜色分层）
+ *   留白  区块 22-26 > 卡内 16 > 元素 8
+ *   光影  只有一层：1px 描边。表格本身已经把层级说清楚了，不需要再投影
+ *   圆角  2 档：8 控件 / 14 容器
+ *   材质  无渐变、无发光
+ */
+:root {
+  --ink: #1c221e;
+  --sub: #5f6760;
+  --mute: #969d97;
+  --line: #e5e7e1;
+  --line-soft: #eff0eb;
+  --bg: #f7f6f1;
+  --card: #ffffff;
+  --brand: #4f7155;
+  --brand-deep: #3f5c45;
+  --brand-soft: #eef4ee;
+  --r-sm: 8px;
+  --r-md: 14px;
+
+  /* Element Plus 变量：改这一处，全部组件跟着走，不必逐组件覆盖 */
+  --el-color-primary: #4f7155;
+  --el-color-primary-light-3: #7d9a82;
+  --el-color-primary-light-5: #a5b9a8;
+  --el-color-primary-light-7: #c6d4c8;
+  --el-color-primary-light-8: #d9e3da;
+  --el-color-primary-light-9: #eef4ee;
+  --el-color-primary-dark-2: #3f5c45;
+  --el-border-radius-base: 8px;
+  --el-border-radius-small: 6px;
+  --el-font-size-base: 13px;
+  --el-text-color-primary: #1c221e;
+  --el-text-color-regular: #414842;
+  --el-text-color-secondary: #79807a;
+  --el-text-color-placeholder: #a8aea9;
+  --el-text-color-disabled: #b3b8b4;
+  --el-border-color: #e2e4de;
+  --el-border-color-light: #e8eae4;
+  --el-border-color-lighter: #eff0eb;
+  --el-border-color-extra-light: #f4f5f0;
+  --el-fill-color-light: #f6f7f3;
+  --el-fill-color-lighter: #fafbf7;
+  --el-fill-color-blank: #ffffff;
+  --el-box-shadow-light: 0 1px 2px rgba(28, 34, 30, 0.04);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
+  background: var(--bg);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------------------------------------------------------------- 页面骨架
+ * 以前 .page / .page-head / .toolbar / .grow 在 9 个页面里各写了一遍，
+ * 改一处不会同步，越改越不像一套东西。现在只在这里定义，页面里不再写。
+ */
+.page {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 22px 24px 26px;
+}
+
+.page-head {
+  margin-bottom: 16px;
+}
+
+.page-head h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+}
+
+/* 说明文字限宽：一行拉满整屏的说明没人读得完 */
+.page-head .sub {
+  margin-top: 6px;
+  max-width: 720px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--mute);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.grow {
+  flex: 1;
+}
+
+.muted {
+  color: var(--mute);
+}
+
+/* ---------------------------------------------------------------- 表格
+ * 只留极浅的横线：后台一屏几十行，竖线越密越吵。
+ */
+.el-table {
+  --el-table-border-color: var(--line-soft);
+  --el-table-header-bg-color: #fafaf6;
+  --el-table-header-text-color: #6b736c;
+  --el-table-row-hover-bg-color: #f7f9f5;
+  font-size: 13px;
+}
+
+.el-table th.el-table__cell {
+  font-weight: 500;
+  padding: 9px 0;
+}
+
+.el-table td.el-table__cell {
+  padding: 10px 0;
+  color: #2b312c;
+}
+
+/* 表格里二级意图缩进后，首列加一点分量，层级一眼看得出 */
+.el-table .el-table__row--level-0 > td:first-child {
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- 控件
+ * 统一 32px 高度：输入框、下拉、按钮混排时不能再出现高低不齐。
+ */
+.el-button {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.el-button--small {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.el-button--primary {
+  --el-button-bg-color: var(--brand);
+  --el-button-border-color: var(--brand);
+  --el-button-hover-bg-color: var(--brand-deep);
+  --el-button-hover-border-color: var(--brand-deep);
+  --el-button-active-bg-color: var(--brand-deep);
+  --el-button-active-border-color: var(--brand-deep);
+}
+
+.el-input__wrapper,
+.el-textarea__inner {
+  box-shadow: 0 0 0 1px var(--line) inset;
+  border-radius: var(--r-sm);
+}
+
+.el-input__wrapper:hover,
+.el-textarea__inner:hover {
+  box-shadow: 0 0 0 1px #cfd4cb inset;
+}
+
+.el-input__wrapper.is-focus,
+.el-textarea__inner:focus {
+  box-shadow: 0 0 0 1px var(--brand) inset;
+}
+
+.el-input__inner,
+.el-textarea__inner {
+  font-size: 13px;
+}
+
+.el-select__wrapper {
+  box-shadow: 0 0 0 1px var(--line) inset;
+  border-radius: var(--r-sm);
+  min-height: 32px;
+  font-size: 13px;
+}
+
+/* 标签只当记号：浅底、小字、不抢色 */
+.el-tag {
+  --el-tag-border-radius: 4px;
+  height: 20px;
+  padding: 0 6px;
+  font-size: 11.5px;
+  border-color: var(--line);
+}
+
+.el-pagination {
+  --el-pagination-button-height: 28px;
+  font-size: 12.5px;
+}
+
+.el-drawer__header {
+  margin-bottom: 14px;
+  padding: 18px 22px 14px;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.el-drawer__body {
+  padding: 18px 22px;
+}
+
+.el-dialog {
+  border-radius: var(--r-md);
+  padding: 4px;
+}
+
+.el-dialog__header {
+  padding: 18px 20px 12px;
+}
+
+.el-dialog__title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.el-descriptions__label {
+  color: var(--mute) !important;
+  font-weight: 400 !important;
+}
+
+/* 列表分页条：贴右，和表格留一点间距 */
+.pager {
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px 0 4px;
+}

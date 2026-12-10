@@ -1,0 +1,21 @@
+# 本地配置模板：复制成 application-local.yml 再填值
+#
+# 为什么要这么绕：application.yml 是要提交的文件，密钥写在里面等于公开。
+# 本地的真实值放 application-local.yml，那个文件被 .gitignore 掉。
+#
+# 不想建文件也可以，用环境变量：
+#   MYSQL_USER / MYSQL_PASSWORD / AI_LLM_KEY / AI_LLM_BASE_URL / AI_LLM_MODEL
+#   WX_APP_ID / WX_APP_SECRET
+spring:
+  datasource:
+    username: 你的数据库用户
+    password: 你的数据库密码
+
+llm:
+  api-key: sk-填你自己的
+  base-url: https://api.deepseek.com
+  model: deepseek-chat
+
+wx:
+  app-id: 小程序 AppID
+  app-secret: 小程序 AppSecret

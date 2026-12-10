@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>浅浅健康笔记</title>
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module" src="/src/main.js"></script>
+  <!--
+    页面开着不关，就会一直跑最初加载的那份 js。
+    改完功能部署上去，患者端这边看不到任何变化，还会以为是没修好。
+    这里每分钟问一次服务器「入口现在是哪个 js」，和当前页面用的不一样就在
+    右下角提示一句，点了才刷新 —— 不自动刷新，患者可能正在打字。
+  -->
+  <script>
+    (function () {
+      var KEY = /index-[A-Za-z0-9_-]+\.js/
+      var mine = null
+
+      function current() {
+        var list = document.getElementsByTagName('script')
+        for (var i = 0; i < list.length; i++) {
+          var m = (list[i].src || '').match(KEY)
+          if (m) return m[0]
+        }
+        return null
+      }
+
+      function show() {
+        if (document.getElementById('ver-tip')) return
+        var d = document.createElement('div')
+        d.id = 'ver-tip'
+        d.textContent = '有新版本，点这里刷新'
+        d.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:99999;' +
+          'background:#3f5b45;color:#fff;padding:8px 14px;border-radius:20px;cursor:pointer;' +
+          'font:13px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;' +
+          'box-shadow:0 6px 18px rgba(0,0,0,.18)'
+        d.onclick = function () { location.reload() }
+        document.body.appendChild(d)
+      }
+
+      function check() {
+        if (!mine) return
+        fetch('/index.html?t=' + Date.now(), { cache: 'no-store' })
+          .then(function (r) { return r.text() })
+          .then(function (t) {
+            var m = t.match(KEY)
+            if (m && m[0] !== mine) show()
+          })
+          .catch(function () {})
+      }
+
+      window.addEventListener('load', function () {
+        mine = current()
+        setInterval(check, 60000)
+      })
+    })()
+  </script>
+</body>
+</html>

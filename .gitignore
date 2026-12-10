@@ -1,0 +1,53 @@
+# 依赖与构建产物
+node_modules/
+dist/
+build/
+target/
+*.jar
+*.war
+*.tar.gz
+
+# 日志与临时文件
+logs/
+*.log
+tmp/
+*.err
+
+# 数据库数据与备份：dump 里含患者数据、密码摘要，绝不提交
+*.sql
+
+# 本地配置：含数据库密码、模型 key、小程序 Secret，绝不提交
+server/src/main/resources/application-local.yml
+.env
+.env.*
+
+# 上传的原始文件
+server/uploads/
+
+# 旧服务/导出/打包目录（不属于当前后端）
+deploy/
+kb-service/
+mp/
+kb-export*/
+kb-export-10-fix.py
+
+# 一次性调试脚本
+_*.mjs
+test_*.mjs
+*.jsh
+
+# 教材原文（体积大、涉版权，不入代码库）
+docs/*.docx
+docs/*.pdf
+docs/*.txt
+
+# 临时备份与临时图片
+*.bak-*
+remote_greet.webp
+
+# IDE 与系统文件
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db

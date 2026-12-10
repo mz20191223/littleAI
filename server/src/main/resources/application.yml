@@ -1,0 +1,82 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: ai-inquiry-server
+  # 知识库要传教材：一本六百页带表格截图的原书 PDF 就有二十多兆，
+  # 20MB 的旧限额连传都传不进来。120MB 够一本整书；比这更大说明文件本身不合适。
+  servlet:
+    multipart:
+      max-file-size: 120MB
+      max-request-size: 150MB
+      file-size-threshold: 2MB
+  # 本地开发的值放在 application-local.yml（不进 git）。
+  # 没有这个文件也能启动，只需要环境变量把值给进来：
+  #   MYSQL_USER / MYSQL_PASSWORD / AI_LLM_KEY / WX_APP_ID / WX_APP_SECRET
+  profiles:
+    default: local
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/${MYSQL_DB:ai_inquiry}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+    username: ${MYSQL_USER:}
+    password: ${MYSQL_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      id-type: auto
+
+logging:
+  level:
+    com.aiinquiry: debug
+
+# 接口文档：http://127.0.0.1:8080/docs
+springdoc:
+  swagger-ui:
+    path: /docs
+    tags-sorter: alpha
+    operations-sorter: alpha
+    try-it-out-enabled: true
+  api-docs:
+    path: /v3/api-docs
+
+# 模型调用。key 不写死在这个文件里 —— 它要进 git，写进来等于公开。
+llm:
+  api-key: ${AI_LLM_KEY:}
+  base-url: ${AI_LLM_BASE_URL:https://api.deepseek.com}
+  model: ${AI_LLM_MODEL:deepseek-chat}
+  # 单次调用超时。要小于工作流里「总耗时上限」（默认 120 秒），否则一次卡住就把整段吃光
+  timeout-seconds: 20
+
+# 小程序登录：前端 wx.login 拿 code，后端换 openid。
+# AppID 可以对外，Secret 不能 —— 同样走环境变量或 application-local.yml。
+wx:
+  app-id: ${WX_APP_ID:}
+  app-secret: ${WX_APP_SECRET:}
+  # 公众号消息回调的 Token，要和公众号后台「服务器配置」里填的一致
+  mp-token: ${WX_MP_TOKEN:aiinquiry2026}
+
+# 知识库上传目录。存的是原始文件 + 一份解析出来的 .txt 缓存：
+#   · 原始文件留着，是为了溯源时能打开「同一份东西」；
+#   · .txt 缓存是为了重新切片时不必再解一遍 PDF（几秒到几十秒）。
+# 服务器上要换成绝对路径并保证可写，比如 /opt/ai-inquiry/uploads/kb。
+kb:
+  upload-dir: ${KB_UPLOAD_DIR:./uploads/kb}
+
+# 向量化。模型文件全部在本地，不调任何云服务。
+ai:
+  embedding:
+    # 模型目录，里面要有 tokenizer.json 和 model_quantized.onnx。
+    # 不配也能启动，此时 token 数退化成估算（界面显示 ≈），向量化功能不可用。
+    # 服务器上是 /opt/ai-inquiry/models/bge-base-zh-v1.5
+    dir: ${AI_EMBEDDING_DIR:}
+  qdrant:
+    url: ${QDRANT_URL:http://127.0.0.1:6333}
+    # 集合名带版本号，换维度时换名字重建，别名指向新集合，检索代码不用改
+    collection: ${QDRANT_COLLECTION:kb_chunks_v1}
