@@ -51,3 +51,14 @@ remote_greet.webp
 *.iml
 .DS_Store
 Thumbs.db
+
+# 出图脚本里写着 API key 明文，绝不能进仓库
+gen_cast.py
+body*.json
+prompt*.txt
+
+# 出图中间产物（原图、参考裁切、试抽）
+lh-*.png
+agnes-*.png
+ref-*.png
+ref-*-s.jpg

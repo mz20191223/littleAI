@@ -8,17 +8,20 @@
       </div>
 
       <div class="mp-list">
-        <button v-for="m in list" :key="m.id" class="mp-item" @click="pick(m)">
-          <span class="mp-avatar" :class="m.gender === 2 ? 'f' : 'm'">{{ m.name.slice(0, 1) }}</span>
-          <span class="mp-main">
-            <span class="mp-name">
-              {{ m.name }}
-              <span v-if="!m.complete" class="mp-warn">资料不全</span>
+        <div v-for="m in list" :key="m.id" class="mp-row">
+          <button class="mp-item" @click="pick(m)">
+            <span class="mp-avatar" :class="m.gender === 2 ? 'f' : 'm'">{{ m.name.slice(0, 1) }}</span>
+            <span class="mp-main">
+              <span class="mp-name">
+                {{ m.name }}
+                <span v-if="!m.complete" class="mp-warn">资料不全</span>
+              </span>
+              <span class="mp-sub">{{ m.relation }} · {{ m.genderText || '未填' }} · {{ m.age != null ? m.age + '岁' : '未填生日' }}</span>
             </span>
-            <span class="mp-sub">{{ m.relation }} · {{ m.genderText || '未填' }} · {{ m.age != null ? m.age + '岁' : '未填生日' }}</span>
-          </span>
-          <span class="mp-arrow">›</span>
-        </button>
+            <span class="mp-arrow">›</span>
+          </button>
+          <button class="mp-edit" @click="openForm(m)">编辑</button>
+        </div>
 
         <div v-if="!list.length && !loading" class="mp-empty">
           还没有问诊人。先填一份您自己的，之后家人可以随时加。
@@ -474,7 +477,15 @@ onMounted(load)
   gap: 10px;
 }
 
+.mp-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
 .mp-item {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -488,6 +499,25 @@ onMounted(load)
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: background 0.12s ease;
+}
+
+/* 每张档案右侧的「编辑」：点卡片是选人开始问诊，点这里才是改资料 */
+.mp-edit {
+  flex: none;
+  width: 48px;
+  border: 1px solid var(--c-line-2);
+  border-radius: var(--r-md);
+  background: var(--bg-card);
+  box-shadow: var(--sh-card);
+  color: var(--c-sub);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mp-edit:active {
+  background: #f2f3ee;
 }
 
 .mp-item:active {

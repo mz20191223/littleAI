@@ -1,12 +1,12 @@
 <template>
-  <div class="h5" :class="{ 'scene-on': themed, 'vn-on': vnMode }">
+  <div class="h5" :class="{ 'scene-on': themed, 'vn-on': vnMode, 'vn-collapsed': vnCollapsedView }">
     <div class="h5-phone">
       <!-- 场景背景：只做氛围，不吃点击，不盖内容 -->
       <div
         v-if="themed"
         class="scene-bg"
-        :class="'scene-' + scene.id"
-        :style="{ backgroundImage: 'url(' + scene.bg + IMG_V + ')' }"
+        :class="['scene-' + scene.id, vnMode && !vnHasChar ? 'act-' + vnAction : '']"
+        :style="{ backgroundImage: 'url(' + scene.bg + IMG_V + ')', transform: 'scale(' + sceneShot + ')' }"
         aria-hidden="true"
       >
         <div class="scene-layer"></div>
@@ -127,20 +127,43 @@
         </div>
       </div>
 
-      <div ref="scroller" class="chat" :class="{ 'vn-chat': vnMode }">
+      <div ref="scroller" class="chat" :class="{ 'vn-chat': vnMode }" @scroll="onChatScroll">
         <!-- 视觉小说舞台：立绘 + 逐字台词。动作标签和「你是XX」都去掉，画面更干净 -->
         <template v-if="vnMode">
-          <div class="vn-stage">
+          <div class="vn-stage" :class="{ 'vn-stage-flat': !vnHasChar }">
             <div class="vn-stage-top">
               <span class="vn-scene">{{ scene.name }}</span>
               <button class="vn-trace-btn" @click="traceOpen = !traceOpen">{{ traceOpen ? '收起' : '判断过程' }}</button>
             </div>
-            <img class="vn-char" :src="vnActionMeta.img" :key="vnAction" alt="太医" />
+            <img v-if="vnHasChar" class="vn-char" :src="vnActionMeta.img" :key="vnAction" alt="太医" />
             <div v-if="traceOpen && trace.length" class="vn-trace">
               <div v-for="(t, i) in trace" :key="i">{{ t }}</div>
             </div>
           </div>
-          <div class="vn-line" @click="skipType">
+          <!--
+            历史对话：放在台词框之前，时间序才是「早的在上、刚说的在下」。
+            往下滑时舞台收起，露出来的就是这一串。
+          -->
+          <template v-for="(b, i) in historyTurns" :key="'vn' + i">
+            <div v-if="b.role === 'patient'" class="row right">
+              <div class="bubble me">
+                <span v-if="themed" class="role-tag">{{ myRole }}</span>
+                {{ b.text }}
+              </div>
+            </div>
+            <div v-else class="row left">
+              <div class="bubble doc">
+                <span v-if="themed" class="role-tag">{{ doctorRole }}</span>
+                {{ b.text }}
+              </div>
+            </div>
+          </template>
+          <!-- 等模型时必须有反馈：一轮要串行调四次模型，十几秒没动静会被当成卡死 -->
+          <div v-if="loading" class="vn-line">
+            <span class="vn-who">{{ doctorRole }}</span>
+            <span class="vn-text">正在斟酌<span class="vn-dots"><i></i><i></i><i></i></span></span>
+          </div>
+          <div v-else class="vn-line" @click="skipType">
             <span class="vn-who">{{ doctorRole }}</span>
             <span class="vn-text">{{ typed }}<span v-if="!typingDone" class="vn-caret"></span></span>
             <span v-if="!typingDone" class="vn-skip">▸</span>
@@ -173,7 +196,10 @@
           </div>
         </div>
 
-        <!-- 游戏模式：台词框 + 判断过程已经承载全部演出，旧气泡流整段收起，避免和结论重复 -->
+        <!--
+          普通模式的历史气泡流。游戏模式下这套由上面 vnMode 块里的那份负责（含时间序），
+          这里必须排除，否则同一批消息会渲染两次。
+        -->
         <template v-if="!vnMode">
           <template v-for="(b, i) in shownTurns" :key="i">
             <div v-if="b.role === 'patient'" class="row right">
@@ -324,7 +350,7 @@ const SCENES = [
     greeting: '微臣太医，隔着帘子为您请脉。您今日哪里不适，但说无妨。'
   },
   {
-    id: 'teahouse', name: '江南茶馆', sub: '郎中坐堂把脉', mark: '茶', bg: '/scenes/teahouse.webp',
+    id: 'teahouse', name: '江南茶馆', sub: '郎中坐堂问诊', mark: '茶', bg: '/scenes/teahouse.webp',
     desc: '茶香袅袅，郎中在桌旁听你说',
     doctor: '郎中',
     roles: { man: '客官', woman: '姑娘', elderMan: '老丈', elderWoman: '老妈妈', childMan: '小少爷', childWoman: '小姑娘' },
@@ -383,7 +409,13 @@ function switchScene() {
 const roleKey = computed(() => {
   const m = member.value
   const age = m && m.age != null ? Number(m.age) : null
-  const female = !!(m && m.gender === 2)
+  /*
+   * gender 后端是 Integer（2 = 女），但成员有时是从 localStorage 缓存读回来的，
+   * 经过 JSON 往返可能变成字符串 "2"，严格比较会漏判，结果女性患者被叫成「陛下」。
+   * 这里把数字、字符串、中文三种形态都认一遍。
+   */
+  const g = m ? m.gender : null
+  const female = g === 2 || g === '2' || g === '女' || !!(m && m.genderText === '女')
   if (age != null && age < 14) return female ? 'childWoman' : 'childMan'
   if (age != null && age >= 60) return female ? 'elderWoman' : 'elderMan'
   return female ? 'woman' : 'man'
@@ -395,26 +427,33 @@ const themed = computed(() => !!scene.value && scene.value.id !== 'modern')
 const greetingText = computed(() => (scene.value ? scene.value.greeting : SCENES[3].greeting))
 
 /*
- * 游戏化样板：先只在帝王寝宫生效。
- * 动作由本地阶段推导，不看模型输出 —— 医学判断一律不交给显示层。
- *   greet 拱手（开场）/ pulse 把脉（等回答）/ nod 点头（患者刚说完）
- *   think 沉思（出题屏）/ write 提笔（出结论）
+ * 游戏化：寝宫、茶馆、草庐三个古风场景都用视觉小说。
+ * 区别在人物怎么来 ——
+ *   寝宫：背景是空镜，人物靠立绘（五张动作图）叠上去；
+ *   茶馆 / 草庐：背景图本身就画着郎中 / 隐医，再叠立绘会出现两个郎中，
+ *   所以这两处不叠立绘，改用背景缓慢推拉代替「动作」，观感一样是分镜在动。
+ * 动作一律由本地阶段推导，不看模型输出 —— 医学判断不交给显示层。
+ *   greet 拱手（开场）/ nod 点头（患者刚说完）/ think 沉思（出题屏）/ write 提笔（出结论）
  */
-const vnMode = computed(() => !!scene.value && scene.value.id === 'palace')
+const VN_SCENES = ['palace', 'teahouse', 'hermit']
+const vnMode = computed(() => !!scene.value && VN_SCENES.includes(scene.value.id))
+/** 只有寝宫有独立立绘；茶馆草庐的人物画在背景里 */
+const vnHasChar = computed(() => !!scene.value && scene.value.id === 'palace')
 /*
  * 图片 URL 带版本号：nginx 对静态图设了长期缓存，
  * 换图后不加版本号，浏览器只会拿旧的白底图。
  */
 const IMG_V = '?v=2'
 const ACTIONS = {
-  greet: { img: '/scenes/characters/greet.webp' + IMG_V, label: '拱手见礼' },
-  pulse: { img: '/scenes/characters/pulse.webp' + IMG_V, label: '举指按脉' },
-  nod: { img: '/scenes/characters/nod.webp' + IMG_V, label: '颔首记下' },
-  think: { img: '/scenes/characters/think.webp' + IMG_V, label: '沉吟思忖' },
-  write: { img: '/scenes/characters/write.webp' + IMG_V, label: '提笔书方' }
+  greet: { img: '/scenes/characters/palace/greet.webp' + IMG_V, label: '拱手见礼' },
+  nod: { img: '/scenes/characters/palace/nod.webp' + IMG_V, label: '颔首记下' },
+  think: { img: '/scenes/characters/palace/think.webp' + IMG_V, label: '沉吟思忖' },
+  write: { img: '/scenes/characters/palace/write.webp' + IMG_V, label: '提笔书方' }
 }
 const vnAction = ref('greet')
-const vnActionMeta = computed(() => ACTIONS[vnAction.value])
+const vnActionMeta = computed(() => ACTIONS[vnAction.value] || ACTIONS.greet)
+/** 场景不推拉，固定一档景别（2026-12-10 起去掉动作切换） */
+const sceneShot = computed(() => 1)
 
 /** 台词逐字打出：当前这一屏医生说的最后一句，没有就用开场白 */
 const vnLine = computed(() => {
@@ -465,6 +504,34 @@ const trace = ref([])
 const stage = ref('')
 const menuOpen = ref(false)
 const traceOpen = ref(false)
+/**
+ * 往下滑就把舞台收起来 —— 舞台占 43vh，滑着看内容时全被画面挡着。
+ * 收起后只留一条 34px 的顶栏（「判断过程」按钮还在），滚回顶部再展开。
+ * 阈值给两档（32px 收、6px 展）是为了防抖：
+ * 单档会在临界点反复横跳，收起来高度一变 scrollTop 又掉回去，画面一直闪。
+ */
+const vnScrolled = ref(false)
+const vnCollapsedView = computed(() => vnMode.value && vnScrolled.value)
+
+/*
+ * 收起来后内容变短，浏览器会把 scrollTop 夹到 0，立刻又满足「回到顶部」的展开条件，
+ * 于是反复收起展开、画面一直闪。加一段 450ms 静默期挡掉这个回弹。
+ */
+let collapseLock = 0
+
+function onChatScroll() {
+  if (!vnMode.value) return
+  const now = Date.now()
+  if (now < collapseLock) return
+  const top = scroller.value ? scroller.value.scrollTop : 0
+  if (top > 32 && !vnScrolled.value) {
+    vnScrolled.value = true
+    collapseLock = now + 450
+  } else if (top < 6 && vnScrolled.value) {
+    vnScrolled.value = false
+    collapseLock = now + 100
+  }
+}
 const loading = ref(false)
 const err = ref('')
 /** 单选卡选中的那一条 */
@@ -705,6 +772,17 @@ const shownTurns = computed(() => {
   return flat(last.text) === flat(result.value.text) ? list.slice(0, -1) : list
 })
 
+/**
+ * 游戏模式下最新一句由台词框承载，历史流里去掉它，否则同一句话会上下出现两次。
+ * 患者那句不跳过，它是这一轮的提问，台词框里没有。
+ */
+const historyTurns = computed(() => {
+  const list = shownTurns.value
+  if (!vnMode.value || !list.length) return list
+  const last = list[list.length - 1]
+  return last.role === 'doctor' ? list.slice(0, -1) : list
+})
+
 /** 用后端快照重建这一屏。前端不攒状态，拿什么画什么 */
 function apply(vo) {
   sessionId.value = vo.sessionId || sessionId.value
@@ -726,6 +804,7 @@ function scrollBottom() {
 }
 
 watch([turns, ask, loading, result], scrollBottom)
+watch(shownTurns, () => nextTick(scrollBottom))
 
 async function send() {
   const t = text.value.trim()
@@ -914,14 +993,10 @@ async function onPicked(m) {
  * 这几个 watch 必须放在所有 ref 定义之后 —— Vue 的 watch 会立刻读一次值，
  * 放在 ask / turns 声明前面会踩暂时性死区，整页白屏（踩过一次）。
  */
-watch([vnMode, ask, result, loading, stage], () => {
-  if (!vnMode.value) return
-  if (result.value) vnAction.value = 'write'
-  else if (loading.value) vnAction.value = 'pulse'
-  else if (ask.value) vnAction.value = 'think'
-  else if (turns.value.length) vnAction.value = 'nod'
-  else vnAction.value = 'greet'
-})
+/*
+ * 动作不再随阶段切换 —— 立绘固定拱手。用户 2026-12-10 明确要求
+ * 「这几个场景不要动图了」，所以这里不根据 ask / loading / result 改 vnAction。
+ */
 
 watch(vnLine, (t) => {
   if (vnMode.value) runType(String(t || ''))
@@ -2617,7 +2692,18 @@ onMounted(async () => {
   overflow: hidden;
   background-size: cover;
   background-position: center;
-  transition: background-image 0.3s;
+  transition: background-image 0.3s, transform 1.4s cubic-bezier(0.22, 0.61, 0.36, 1);
+  transform-origin: center;
+  will-change: transform;
+}
+
+/* 茶馆 / 草庐的人物画在背景里，推近时把焦点落在人身上，别推成空镜头 */
+.scene-teahouse {
+  transform-origin: 74% 62%;
+}
+
+.scene-hermit {
+  transform-origin: 76% 66%;
 }
 .scene-layer {
   position: absolute;
@@ -2697,6 +2783,31 @@ onMounted(async () => {
   background: rgba(74, 107, 80, 0.90);
   color: #fff;
   backdrop-filter: blur(4px);
+}
+
+/*
+ * 视觉小说模式下，历史气泡要和台词框用同一套墨底浅金，
+ * 否则白卡片（scene-on 给的是 247,244,235 米白）和深色台词框混在一起，
+ * 一屏里出现两种语言，看着像样式崩了。
+ * 必须放在 .h5.scene-on 那两条之后 —— 同一特异度，靠先后取胜。
+ */
+.h5.vn-on .bubble.doc {
+  background: rgba(24, 19, 15, 0.9);
+  color: #f0e6d4;
+  border: 0.5px solid rgba(232, 216, 184, 0.22);
+  backdrop-filter: blur(6px);
+}
+
+.h5.vn-on .bubble.me {
+  background: rgba(52, 72, 54, 0.9);
+  color: #dcead9;
+  border: 0.5px solid rgba(150, 190, 155, 0.22);
+  backdrop-filter: blur(6px);
+}
+
+.h5.vn-on .bubble .role-tag {
+  background: rgba(232, 216, 184, 0.15);
+  color: #d9c9a3;
 }
 .h5.scene-on .card,
 .h5.scene-on .ask {
@@ -2824,6 +2935,33 @@ onMounted(async () => {
   min-height: 280px;
   max-height: 380px;
   overflow: hidden;
+  transition: height 0.32s cubic-bezier(0.4, 0, 0.2, 1), min-height 0.32s cubic-bezier(0.4, 0, 0.2, 1),
+    max-height 0.32s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.32s ease;
+}
+
+/* 往下滑：舞台收到只剩顶栏（按钮要用），立绘淡出，画面不再挡内容 */
+.h5.vn-collapsed .vn-stage {
+  height: 34px;
+  min-height: 34px;
+  max-height: 34px;
+}
+
+.h5.vn-collapsed .vn-char {
+  opacity: 0;
+}
+
+.h5.vn-collapsed .vn-line {
+  margin-top: 8px;
+}
+
+.h5.vn-collapsed .vn-stage-top {
+  padding-top: 2px;
+}
+/* 茶馆 / 草庐没有立绘：舞台让位给背景里的人，别顶着 43vh 当空镜头 */
+.vn-stage-flat {
+  height: 22vh;
+  min-height: 150px;
+  max-height: 220px;
 }
 .vn-stage-top {
   position: absolute;
@@ -2864,7 +3002,24 @@ onMounted(async () => {
   object-fit: contain;
   object-position: bottom;
   filter: drop-shadow(0 8px 20px rgba(0, 0, 0, 0.35));
-  animation: vnFloat 3.6s ease-in-out infinite, vnIn 0.32s ease-out both;
+  /*
+   * vnIn 不能带 fill-mode both —— 带上之后动画结束后仍继续接管 opacity，
+   * 收起时设的 opacity:0 完全没用，淡出根本不发生（踩过）。
+   */
+  animation: vnFloat 3.6s ease-in-out infinite, vnIn 0.32s ease-out;
+  transition: opacity 0.32s ease;
+  /* 立绘图底边是一条硬切线，直接压在背景上很生硬，底部渐隐融进去 */
+  -webkit-mask-image: linear-gradient(to bottom, #000 80%, transparent 99%);
+  mask-image: linear-gradient(to bottom, #000 80%, transparent 99%);
+}
+
+/* 视觉小说模式不显示医生头像：场景里已经有郎中/太医，再来个卡通头像不协调 */
+.h5.vn-on .row.left::before {
+  display: none;
+}
+
+.h5.vn-on .row.left {
+  margin-left: 4px;
 }
 @keyframes vnIn {
   from { opacity: 0; transform: translateY(8px) scale(0.985); }
@@ -2938,6 +3093,102 @@ onMounted(async () => {
   line-height: 1.75;
   cursor: pointer;
   backdrop-filter: blur(6px);
+}
+
+/* 舞台右上角的两个小按钮：对话记录 / 判断过程 */
+.vn-tools {
+  display: inline-flex;
+  gap: 6px;
+}
+
+/* 回看面板：古风场景下气泡流不渲染，前面对过的话全在这里。
+   不能用 flex:1 —— 列向 flex 里基数为 0，会被舞台和答题卡挤成一条线（截图踩过），
+   所以固定高度，让 .chat 自己滚。 */
+.vn-history {
+  flex: none;
+  height: 42vh;
+  min-height: 240px;
+  max-height: 460px;
+  overflow-y: auto;
+  margin: 0 12px 8px;
+  padding: 8px 12px;
+  border: 0.5px solid rgba(232, 216, 184, 0.22);
+  border-radius: var(--r-md);
+  background: rgba(24, 19, 15, 0.94);
+  backdrop-filter: blur(6px);
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.vn-h-row {
+  display: flex;
+  gap: 8px;
+  padding: 7px 0;
+  font-size: 13px;
+  line-height: 1.7;
+  border-bottom: 0.5px solid rgba(232, 216, 184, 0.1);
+}
+
+.vn-h-row:last-child {
+  border-bottom: 0;
+}
+
+.vn-h-who {
+  flex: none;
+  width: 3.4em;
+  color: rgba(232, 216, 184, 0.5);
+}
+
+.vn-h-row.me .vn-h-who {
+  color: #8fb79a;
+}
+
+.vn-h-text {
+  flex: 1;
+  min-width: 0;
+  color: #f0e6d4;
+  word-break: break-word;
+}
+
+.vn-h-row.me .vn-h-text {
+  color: #cfe4d4;
+}
+
+.vn-h-empty {
+  padding: 8px 0;
+  font-size: 13px;
+  text-align: center;
+  color: rgba(232, 216, 184, 0.5);
+}
+
+/* 台词框本来靠 -26px 上移压住舞台底边，中间插了回看面板就不能再压 */
+.vn-history + .vn-line {
+  margin-top: 8px;
+}
+
+/* 等待时跳动的三个点，文案在「正在斟酌」后面 */
+.vn-dots {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 3px;
+  vertical-align: middle;
+}
+
+.vn-dots i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.3;
+  animation: vnDot 1.05s ease-in-out infinite;
+}
+
+.vn-dots i:nth-child(2) { animation-delay: 0.15s; }
+.vn-dots i:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes vnDot {
+  0%, 60%, 100% { opacity: 0.2; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-2px); }
 }
 .vn-who {
   display: inline-block;
